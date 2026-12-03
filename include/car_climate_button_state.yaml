@@ -1,0 +1,43 @@
+---
+# Car climate toggle state, for include/car_climate_button.yaml
+# vars:
+#   uid: <must match the uid of the car_climate_button>
+#   climate_entity_id: <Home Assistant climate entity of the car, e.g. climate.byd_atto_3_climate>
+
+text_sensor:
+  - id: climate_${uid}
+    platform: homeassistant
+    entity_id: ${climate_entity_id}
+    on_value:
+      - script.stop: pending_timeout_${uid}
+      - script.execute: show_climate_${uid}
+
+script:
+  # Colour the button from the climate state the car reports (heat_cool = running)
+  - id: show_climate_${uid}
+    then:
+      - if:
+          condition:
+            lambda: 'return id(climate_${uid}).state == "heat_cool";'
+          then:
+            - lvgl.widget.update:
+                id: button_${uid}
+                bg_color: button_on_color
+            - lvgl.widget.update:
+                id: icon_${uid}
+                text_color: icon_on_color
+          else:
+            - lvgl.widget.update:
+                id: button_${uid}
+                bg_color: button_off_color
+            - lvgl.widget.update:
+                id: icon_${uid}
+                text_color: icon_off_color
+
+  # After a tap the icon stays orange until the car answers. If it never does
+  # (car asleep, BYD cloud down), fall back to the last known state after 90 s.
+  - id: pending_timeout_${uid}
+    mode: restart
+    then:
+      - delay: 90s
+      - script.execute: show_climate_${uid}

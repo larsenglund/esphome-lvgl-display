@@ -1,0 +1,51 @@
+            # Car pre-heat toggle for a car climate entity in Home Assistant (BYD Vehicle integration).
+            # Tap while the car reports climate off: runs ${script_id} (cabin heat + seat heat).
+            # Tap while the car reports climate on: turns the car's climate off.
+            # The icon turns orange until the car answers. Needs include/car_climate_button_state.yaml.
+            # vars: uid, text, icon, script_id, climate_entity_id
+            id: button_${uid}
+            width: 100
+            height: 100
+            clickable: true
+            styles:
+              - square_toggle_style
+            on_press:
+              then:
+                - logger.log:
+                    tag: button
+                    format: "button_${uid} pressed"
+                - lvgl.widget.update:
+                    id: icon_${uid}
+                    text_color: button_moving_color
+                - script.execute: pending_timeout_${uid}
+                - if:
+                    condition:
+                      lambda: 'return id(climate_${uid}).state == "heat_cool";'
+                    then:
+                      - homeassistant.action:
+                          action: climate.set_hvac_mode
+                          data:
+                            entity_id: ${climate_entity_id}
+                            hvac_mode: "off"
+                    else:
+                      - homeassistant.action:
+                          action: script.turn_on
+                          data:
+                            entity_id: ${script_id}
+            widgets:
+              - label:
+                  id: icon_${uid}
+                  text: ${icon}
+                  text_color: icon_off_color
+                  text_font: material_icons_large
+                  align: TOP_LEFT
+                  x: 2
+                  y: 4
+              - label:
+                  id: text_${uid}
+                  text: ${text}
+                  text_color: 0xFFFFFF
+                  text_font: kdam_16
+                  align: BOTTOM_LEFT
+                  x: 8
+                  y: -8

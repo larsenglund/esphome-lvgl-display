@@ -34,6 +34,7 @@ packages:
   glyphs: !include include/mdi_glyph_substitutions.yaml # 1000s of glyphs
   sensors: !include include/sensors_base.yaml # Some basic sensors
   backlight: !include include/time_and_backlight.yaml # Time and backlight management
+  screenshot: !include include/screenshot.yaml # http://kitchen-display.local/screenshot
 
   slider_1_state: !include
     file: include/dimmer_light_state.yaml
@@ -52,6 +53,18 @@ packages:
     vars:
       uid: slider_3
       entity_id: "light.esphome_light_d1_2_esphome_light_d1_2"
+
+  slider_4_state: !include
+    file: include/dimmer_light_state.yaml
+    vars:
+      uid: slider_4
+      entity_id: "light.bokhyllefotolj"
+
+  car_1_state: !include
+    file: include/car_climate_button_state.yaml
+    vars:
+      uid: car_1
+      climate_entity_id: "climate.byd_atto_3_climate"
 
   cover_1_state: !include
     file: include/cover_button_state.yaml
@@ -208,10 +221,13 @@ lvgl:
         #     vars:
         #       uid: button_spacer_1
 
-        - obj: !include
-            file: include/transparent_empty_button.yaml
+        - slider: !include
+            file: include/slider_button.yaml
             vars:
-              uid: button_spacer_2
+              uid: slider_4
+              text: "BOK\nFÅTÖLJ"
+              icon: $mdi_floor_lamp
+              entity_id: "light.bokhyllefotolj"
 
         - obj: !include
             file: include/transparent_empty_button.yaml
@@ -223,10 +239,15 @@ lvgl:
             vars:
               uid: button_spacer_4
 
-        - obj: !include
-            file: include/transparent_empty_button.yaml
+        # Pre-heats the BYD (HA script "Värm bilen"); tap again while it runs to stop it
+        - button: !include
+            file: include/car_climate_button.yaml
             vars:
-              uid: button_spacer_5
+              uid: car_1
+              text: "VÄRM\nBILEN"
+              icon: $mdi_car_defrost_front
+              script_id: "script.car_preheat"
+              climate_entity_id: "climate.byd_atto_3_climate"
 
         - obj: !include
             file: include/time_button.yaml
