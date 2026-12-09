@@ -34,6 +34,7 @@ packages:
   glyphs: !include include/mdi_glyph_substitutions.yaml # 1000s of glyphs
   sensors: !include include/sensors_base.yaml # Some basic sensors
   backlight: !include include/time_and_backlight.yaml # Time and backlight management
+  screenshot: !include include/screenshot.yaml # http://living-room-display.local/screenshot
 
   slider_1_state: !include
     file: include/dimmer_light_state.yaml
@@ -59,6 +60,12 @@ packages:
       uid: slider_4
       entity_id: "light.sofa_ceiling"
 
+  slider_5_state: !include
+    file: include/dimmer_light_state.yaml
+    vars:
+      uid: slider_5
+      entity_id: "light.esphome_light_d1_1_esphome_light_d1_1" # "Everest light"
+
   button_1_state: !include
     file: include/switch_or_light_button_state.yaml
     vars:
@@ -70,6 +77,12 @@ packages:
     vars:
       uid: button_2
       entity_id: "light.rislampa_salen_socket_1"
+
+  button_3_state: !include
+    file: include/switch_or_light_button_state.yaml
+    vars:
+      uid: button_3
+      entity_id: "light.vaxtbelysning_socket_1" # "Växtbelysning", on/off plug
 
   temp_outdoor_state: !include
     file: include/temperature_state.yaml
@@ -232,15 +245,21 @@ lvgl:
               icon: $mdi_track_light
               entity_id: "light.sofa_ceiling"
 
-        - obj: !include
-            file: include/transparent_empty_button.yaml
+        - slider: !include
+            file: include/slider_button.yaml
             vars:
-              uid: button_spacer_1
+              uid: slider_5
+              text: "EVEREST"
+              icon: $mdi_floor_lamp
+              entity_id: "light.esphome_light_d1_1_esphome_light_d1_1"
 
         - obj: !include
-            file: include/transparent_empty_button.yaml
+            file: include/light_button.yaml
             vars:
-              uid: button_spacer_2
+              uid: button_3
+              text: "VÄXT\nLAMPA"
+              icon: $mdi_sprout
+              entity_id: "light.vaxtbelysning_socket_1"
 
         - obj: !include
             file: include/time_button.yaml

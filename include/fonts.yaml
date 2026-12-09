@@ -41,6 +41,7 @@ font:
       - $mdi_palette
       - $mdi_car_defrost_front
       - $mdi_floor_lamp
+      - $mdi_sprout
     bpp: 8
   
   - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/master/fonts/materialdesignicons-webfont.ttf"
