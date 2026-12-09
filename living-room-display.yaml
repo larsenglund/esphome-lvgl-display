@@ -250,7 +250,7 @@ lvgl:
             vars:
               uid: slider_5
               text: "EVEREST"
-              icon: $mdi_floor_lamp
+              icon: $mdi_track_light
               entity_id: "light.esphome_light_d1_1_esphome_light_d1_1"
 
         - obj: !include
