@@ -1,0 +1,454 @@
+---
+# Round colour popup for a light, the round counterpart of include/light_popup.yaml, on the top layer.
+# Drag the knob around the hue ring to pick a colour (sent on release). Inside the ring, from the top:
+# colour temperature (only for lights with color_temp), brightness, an effect roller (only for lights
+# with effects), and a white button (only for lights without color_temp) next to the close button.
+# Open it with `script.execute: popup_${uid}_open`, e.g. from a long press on the light's tile.
+# Needs include/round_theme.yaml.
+# vars:
+#   uid: <unique identifier for the popup>
+#   title: <heading, upper case>
+#   entity_id: <Home Assistant light entity_id>
+
+api:
+  actions:
+    # Open the popup from Home Assistant without touching the screen, e.g. for /screenshot
+    - action: open_${uid}_popup
+      then:
+        - script.execute: popup_${uid}_open
+
+globals:
+  - id: popup_${uid}_has_effects
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+script:
+  - id: popup_${uid}_open
+    then:
+      - lvgl.widget.show: popup_${uid}
+      - script.execute: popup_${uid}_autoclose
+
+  - id: popup_${uid}_close
+    then:
+      - script.stop: popup_${uid}_autoclose
+      - lvgl.widget.hide: popup_${uid}
+
+  # Close by itself when left open, restarted by every interaction
+  - id: popup_${uid}_autoclose
+    mode: restart
+    then:
+      - delay: 30s
+      - script.execute: popup_${uid}_close
+
+  # Colours also stop a running effect (only sent to lights that have effects) and keep the brightness
+  # Home Assistant knows about (effects change brightness on the light without reporting it)
+  - id: popup_${uid}_set_hue
+    parameters:
+      hue: int
+    then:
+      - if:
+          condition:
+            lambda: 'return id(popup_${uid}_has_effects);'
+          then:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: ${entity_id}
+                  effect: "None"
+                data_template:
+                  hs_color: !lambda 'return str_sprintf("{{ [%d, 100] }}", hue);'
+                  brightness: "{{ state_attr('${entity_id}', 'brightness') or 255 }}"
+          else:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: ${entity_id}
+                data_template:
+                  hs_color: !lambda 'return str_sprintf("{{ [%d, 100] }}", hue);'
+                  brightness: "{{ state_attr('${entity_id}', 'brightness') or 255 }}"
+      - script.execute: popup_${uid}_autoclose
+
+  # White on an RGB-only light
+  - id: popup_${uid}_set_white
+    then:
+      - if:
+          condition:
+            lambda: 'return id(popup_${uid}_has_effects);'
+          then:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: ${entity_id}
+                  effect: "None"
+                data_template:
+                  rgb_color: "{{ [255, 255, 255] }}"
+                  brightness: "{{ state_attr('${entity_id}', 'brightness') or 255 }}"
+          else:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: ${entity_id}
+                data_template:
+                  rgb_color: "{{ [255, 255, 255] }}"
+                  brightness: "{{ state_attr('${entity_id}', 'brightness') or 255 }}"
+      - script.execute: popup_${uid}_autoclose
+
+  # Select the light's current effect in the roller
+  - id: popup_${uid}_sync_effect
+    then:
+      - lambda: |-
+          auto *roller = id(popup_${uid}_effects);
+          const auto &options = roller->get_options();
+          const auto &effect = id(popup_${uid}_effect).state;
+          size_t index = 0;
+          for (size_t i = 1; i < options.size(); i++) {
+            if (options[i] == effect)
+              index = i;
+          }
+          if (!lv_obj_has_state(roller->obj, LV_STATE_PRESSED))
+            roller->set_selected_index(index, LV_ANIM_OFF);
+
+text_sensor:
+  - platform: homeassistant
+    id: popup_${uid}_effect_list
+    entity_id: ${entity_id}
+    attribute: effect_list
+    internal: true
+    on_value:
+      - lambda: |-
+          // Home Assistant sends the list as Python text: ['None', 'Rainbow', ...]
+          std::vector<std::string> options{"Ingen effekt"};
+          size_t i = 0;
+          while (i < x.size()) {
+            const char quote = x[i];
+            if (quote != '\'' && quote != '"') {
+              i++;
+              continue;
+            }
+            const size_t end = x.find(quote, i + 1);
+            if (end == std::string::npos)
+              break;
+            const std::string name = x.substr(i + 1, end - i - 1);
+            if (name != "None" && name != "off")
+              options.push_back(name);
+            i = end + 1;
+          }
+          const bool has_effects = options.size() > 1;
+          if (has_effects == id(popup_${uid}_has_effects) && options == id(popup_${uid}_effects)->get_options())
+            return;
+          id(popup_${uid}_has_effects) = has_effects;
+          id(popup_${uid}_effects)->set_options(options);
+          // Only show the roller when the light has effects to pick from
+          if (has_effects)
+            lv_obj_clear_flag(id(popup_${uid}_effects)->obj, LV_OBJ_FLAG_HIDDEN);
+          else
+            lv_obj_add_flag(id(popup_${uid}_effects)->obj, LV_OBJ_FLAG_HIDDEN);
+      - script.execute: popup_${uid}_sync_effect
+
+  - platform: homeassistant
+    id: popup_${uid}_effect
+    entity_id: ${entity_id}
+    attribute: effect
+    internal: true
+    on_value:
+      - script.execute: popup_${uid}_sync_effect
+
+  # "['color_temp', 'hs']": a colour temperature slider for lights that have it, a white button otherwise
+  - platform: homeassistant
+    id: popup_${uid}_color_modes
+    entity_id: ${entity_id}
+    attribute: supported_color_modes
+    internal: true
+    on_value:
+      - lambda: |-
+          const bool has_ct = x.find("color_temp") != std::string::npos;
+          if (has_ct) {
+            lv_obj_clear_flag(id(popup_${uid}_ct), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(popup_${uid}_white), LV_OBJ_FLAG_HIDDEN);
+          } else {
+            lv_obj_add_flag(id(popup_${uid}_ct), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(id(popup_${uid}_white), LV_OBJ_FLAG_HIDDEN);
+          }
+
+  # Move the hue knob to the light's colour, e.g. "(25.0, 100.0)"
+  - platform: homeassistant
+    id: popup_${uid}_hs_color
+    entity_id: ${entity_id}
+    attribute: hs_color
+    internal: true
+    on_value:
+      - lambda: |-
+          const size_t start = x.find_first_of("0123456789");
+          auto *arc = id(popup_${uid}_hue);
+          if (start == std::string::npos || lv_obj_has_state(arc, LV_STATE_PRESSED))
+            return;
+          const int hue = atoi(x.c_str() + start) % 360;
+          lv_arc_set_value(arc, hue);
+          lv_obj_set_style_bg_color(arc, lv_color_hsv_to_rgb(hue, 100, 100), LV_PART_KNOB);
+
+sensor:
+  # Brightness knob follows the light (0-255), unless it is being dragged
+  - platform: homeassistant
+    id: popup_${uid}_brightness_state
+    entity_id: ${entity_id}
+    attribute: brightness
+    internal: true
+    on_value:
+      - lambda: |-
+          auto *slider = id(popup_${uid}_brightness);
+          if (std::isnan(x) || lv_obj_has_state(slider, LV_STATE_PRESSED))
+            return;
+          lv_slider_set_value(slider, std::max(1, (int) lroundf(x / 2.55f)), LV_ANIM_OFF);
+
+  # Colour temperature knob follows the light while it is in color_temp mode
+  - platform: homeassistant
+    id: popup_${uid}_color_temp_state
+    entity_id: ${entity_id}
+    attribute: color_temp_kelvin
+    internal: true
+    on_value:
+      - lambda: |-
+          auto *slider = id(popup_${uid}_ct);
+          if (std::isnan(x) || lv_obj_has_state(slider, LV_STATE_PRESSED))
+            return;
+          lv_slider_set_value(slider, (int) x, LV_ANIM_OFF);
+
+lvgl:
+  gradients:
+    # Positions are 0-255 (ESPHome turns "17%" into 17/255)
+    - id: popup_${uid}_brightness_gradient
+      direction: hor
+      stops:
+        - color: 0x101010
+          position: 0
+        - color: 0xFFFFFF
+          position: 255
+
+    # Warm 2000 K to cold 6500 K
+    - id: popup_${uid}_ct_gradient
+      direction: hor
+      stops:
+        - color: 0xFF8A12
+          position: 0
+        - color: 0xFFD9B0
+          position: 128
+        - color: 0xDCE6FF
+          position: 255
+
+  top_layer:
+    widgets:
+      # Covers the whole round screen
+      - obj:
+          id: popup_${uid}
+          hidden: true
+          align: CENTER
+          width: 240
+          height: 240
+          radius: 120
+          bg_image_src: round_hue_ring
+          bg_color: 0x000000
+          bg_opa: 100%
+          border_width: 0
+          pad_all: 0
+          scrollable: false
+          widgets:
+            # Knob on the hue ring, red at the top and clockwise like the image under it.
+            # Geometry matches round/make_images.py: outer radius 114, ring 22 px wide.
+            - arc:
+                id: popup_${uid}_hue
+                align: CENTER
+                width: 240
+                height: 240
+                pad_all: 6
+                bg_opa: 0%
+                border_width: 0
+                start_angle: 0
+                end_angle: 360
+                rotation: 270
+                min_value: 0
+                max_value: 359
+                value: 0
+                adjustable: true
+                change_rate: 3600
+                arc_opa: 0%
+                arc_width: 22
+                indicator:
+                  arc_opa: 0%
+                  arc_width: 22
+                knob:
+                  bg_color: 0xFF0000
+                  bg_opa: 100%
+                  border_width: 3
+                  border_color: 0xFFFFFF
+                  pad_all: 2
+                on_value:
+                  - lambda: |-
+                      lv_obj_set_style_bg_color(id(popup_${uid}_hue), lv_color_hsv_to_rgb((int) x, 100, 100), LV_PART_KNOB);
+                      id(popup_${uid}_autoclose).execute();
+                on_release:
+                  - script.execute:
+                      id: popup_${uid}_set_hue
+                      hue: !lambda 'return lv_arc_get_value(id(popup_${uid}_hue));'
+
+            # Everything inside the ring, stacked and centred; hidden rows take no space
+            - obj:
+                align: CENTER
+                width: 176
+                height: 176
+                bg_opa: 0%
+                border_width: 0
+                pad_all: 0
+                clickable: false
+                scrollable: false
+                layout:
+                  type: flex
+                  flex_flow: COLUMN
+                  flex_align_main: CENTER
+                  flex_align_cross: CENTER
+                  flex_align_track: CENTER
+                  pad_row: 6
+                widgets:
+                  - label:
+                      text: ${title}
+                      text_color: 0xFFFFFF
+                      text_font: kdam_20
+
+                  # Colour temperature, sent when the knob is released
+                  - slider:
+                      id: popup_${uid}_ct
+                      hidden: true
+                      width: 132
+                      height: 20
+                      min_value: 2000
+                      max_value: 6500
+                      value: 2700
+                      styles: round_popup_slider_style
+                      bg_grad: popup_${uid}_ct_gradient
+                      indicator:
+                        bg_opa: 0%
+                      knob:
+                        bg_color: 0xFFFFFF
+                        bg_opa: 100%
+                        radius: 14
+                        border_width: 3
+                        border_color: 0x221B36
+                        pad_all: 4
+                      on_value:
+                        - script.execute: popup_${uid}_autoclose
+                      on_release:
+                        - homeassistant.action:
+                            action: light.turn_on
+                            data:
+                              entity_id: ${entity_id}
+                              color_temp_kelvin: !lambda 'return to_string((int) x);'
+
+                  # Brightness, sent when the knob is released (a running effect stays on)
+                  - slider:
+                      id: popup_${uid}_brightness
+                      width: 132
+                      height: 20
+                      min_value: 1
+                      max_value: 100
+                      value: 100
+                      styles: round_popup_slider_style
+                      bg_grad: popup_${uid}_brightness_gradient
+                      indicator:
+                        bg_opa: 0%
+                      knob:
+                        bg_color: 0xFFFFFF
+                        bg_opa: 100%
+                        radius: 14
+                        border_width: 3
+                        border_color: 0x221B36
+                        pad_all: 4
+                      on_value:
+                        - script.execute: popup_${uid}_autoclose
+                      on_release:
+                        - homeassistant.action:
+                            action: light.turn_on
+                            data:
+                              entity_id: ${entity_id}
+                              brightness_pct: !lambda 'return to_string((int) x);'
+
+                  # Effects, filled in from the light's effect_list; hidden for lights without effects
+                  - roller:
+                      id: popup_${uid}_effects
+                      hidden: true
+                      # A row and a half above and below the selected one, like a wheel
+                      width: 140
+                      height: 66
+                      options: ["Ingen effekt"]
+                      text_font: kdam_16
+                      text_line_space: 6
+                      text_color: 0xFFFFFF
+                      text_align: CENTER
+                      bg_color: button_off_color
+                      bg_opa: 100%
+                      border_width: 2
+                      border_color: button_on_color
+                      radius: 8
+                      selected:
+                        bg_color: button_on_color
+                        bg_opa: 100%
+                        text_color: 0xFFFFFF
+                        text_font: kdam_16
+                      on_change:
+                        - homeassistant.action:
+                            action: light.turn_on
+                            data:
+                              entity_id: ${entity_id}
+                              effect: !lambda 'return text == "Ingen effekt" ? std::string("None") : text;'
+                            data_template:
+                              brightness: "{{ state_attr('${entity_id}', 'brightness') or 255 }}"
+                        - script.execute: popup_${uid}_autoclose
+
+                  - obj:
+                      width: SIZE_CONTENT
+                      height: SIZE_CONTENT
+                      bg_opa: 0%
+                      border_width: 0
+                      pad_all: 0
+                      clickable: false
+                      scrollable: false
+                      layout:
+                        type: flex
+                        flex_flow: ROW
+                        flex_align_cross: CENTER
+                        pad_column: 12
+                      widgets:
+                        # White, for lights without colour temperature
+                        - button:
+                            id: popup_${uid}_white
+                            hidden: true
+                            width: 32
+                            height: 32
+                            radius: 16
+                            bg_color: 0xFFFFFF
+                            border_width: 0
+                            shadow_width: 0
+                            on_click:
+                              - script.execute: popup_${uid}_set_white
+                            widgets:
+                              - label:
+                                  text: "VIT"
+                                  text_font: kdam_16
+                                  text_color: 0x221B36
+                                  align: CENTER
+
+                        - button:
+                            width: 32
+                            height: 32
+                            radius: 16
+                            bg_color: button_off_color
+                            border_width: 2
+                            border_color: button_on_color
+                            shadow_width: 0
+                            on_click:
+                              - script.execute: popup_${uid}_close
+                            widgets:
+                              - label:
+                                  text: $mdi_close
+                                  text_font: material_icons_medium
+                                  text_color: 0xFFFFFF
+                                  align: CENTER

@@ -1,0 +1,127 @@
+# ESP32-2424S012 1.28" round 240px x 240px touch display
+#
+# Hardware configuration file, the round counterpart of guition-esp32-s3-4848s040.yaml.
+#   MCU     : ESP32-C3-MINI-1U (ESP32-C3 rev v0.3, 4 MB embedded flash, no PSRAM, native USB-Serial/JTAG)
+#   Display : GC9A01A over SPI: SCLK 6, MOSI 7, CS 10, DC 2, reset tied to EN, backlight PWM on 3
+#   Touch   : CST816D, I2C 0x15: SDA 4, SCL 5, INT 0, RST 1
+#   Button  : BOOT on GPIO9 (active low), wakes the screen
+# Pin map from probing the board on 2026-11-27.
+#
+# The 1U module has no antenna of its own, only a u.FL socket: without an external 2.4 GHz antenna
+# WiFi only works close to an access point. Transmit power is capped at 11 dB because the board's
+# 3.3 V rail dips and resets the chip when the radio starts at full power.
+
+esphome:
+  min_version: 2025.11.0
+  platformio_options:
+    board_build.flash_mode: dio
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      COMPILER_OPTIMIZATION_SIZE: y
+
+preferences:
+  flash_write_interval: 5min
+
+wifi:
+  output_power: 11dB
+
+# Logs go to the native USB port (USB-Serial/JTAG)
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+# -------------------------------------------
+# Backlight
+# -------------------------------------------
+output:
+  - platform: ledc
+    pin: GPIO3
+    id: gpio_backlight_pwm
+    frequency: 12000Hz
+    min_power: 0.02
+    zero_means_zero: true
+
+light:
+  - platform: monochromatic
+    output: gpio_backlight_pwm
+    name: Display Backlight
+    icon: mdi:lightbulb-on
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0.5s
+
+# Same names as the Guition hardware file, so include/sensors_base.yaml works unchanged.
+# An LCD has no burn-in, so here these simply switch the screen off and on.
+globals:
+  - id: lvgl_antiburn_active
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+script:
+  - id: lvgl_antiburn_start
+    mode: restart
+    then:
+      - light.turn_off:
+          id: display_backlight
+      - delay: 0.5s
+      - lvgl.pause:
+      - lambda: 'id(lvgl_antiburn_active) = true;'
+  - id: lvgl_antiburn_stop
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: 'return id(lvgl_antiburn_active);'
+          then:
+            - lambda: 'id(lvgl_antiburn_active) = false;'
+            - if:
+                condition: lvgl.is_paused
+                then:
+                  - lvgl.resume:
+                  - lvgl.widget.redraw:
+            - light.turn_on:
+                id: display_backlight
+
+# -------------------------------------------
+# Touchscreen CST816D i2c
+# -------------------------------------------
+i2c:
+  - id: touchscreen_bus
+    sda: GPIO4
+    scl: GPIO5
+    frequency: 400kHz
+
+touchscreen:
+  platform: cst816
+  id: tft_touch
+  display: tft_display
+  i2c_id: touchscreen_bus
+  interrupt_pin: GPIO0
+  reset_pin: GPIO1
+
+# -------------------------------------------
+# Display GC9A01A spi
+# -------------------------------------------
+spi:
+  - id: lcd_spi
+    clk_pin: GPIO6
+    mosi_pin: GPIO7
+
+display:
+  - platform: mipi_spi
+    model: GC9A01A
+    id: tft_display
+    spi_id: lcd_spi
+    cs_pin: GPIO10
+    dc_pin: GPIO2
+    data_rate: 80MHz
+    invert_colors: true
+    color_order: BGR
+    update_interval: never
+    auto_clear_enabled: false

@@ -1,0 +1,103 @@
+---
+# Time and backlight for the round displays (the Guition ones use include/time_and_backlight.yaml):
+# full brightness while in use, dimmed after ${idle_dim_timeout}, off after ${idle_off_timeout}.
+# A touch or the BOOT button wakes it; the touch that wakes a dark screen does nothing else.
+# Expects a script `time_update` that refreshes the clock, and the substitutions
+# active_brightness, idle_brightness, idle_dim_timeout and idle_off_timeout.
+
+time:
+  - platform: homeassistant
+    id: system_time
+    on_time_sync:
+      - if:
+          condition:
+            lambda: 'return id(device_last_restart).state == "";'
+          then:
+            - text_sensor.template.publish:
+                id: device_last_restart
+                state: !lambda 'return id(system_time).now().strftime("%a %d %b %Y - %H:%M:%S");'
+      - script.execute: time_update
+    on_time:
+      - seconds: 0
+        then:
+          - script.execute: time_update
+
+api:
+  actions:
+    # Wake the screen from Home Assistant, e.g. before fetching /screenshot
+    - action: wake_screen
+      then:
+        - script.execute: screen_wake
+
+script:
+  - id: screen_wake
+    then:
+      - if:
+          condition: lvgl.is_paused
+          then:
+            - lvgl.resume:
+            - lvgl.widget.redraw:
+      - lambda: 'lv_disp_trig_activity(nullptr);'
+      - light.turn_on:
+          id: display_backlight
+          brightness: ${active_brightness}
+
+  # A quick tap can end before LVGL has resumed and seen it: then drop the guard after a moment
+  - id: wake_guard_expire
+    mode: restart
+    then:
+      - delay: 800ms
+      - if:
+          condition:
+            lambda: 'return !lv_obj_has_state(id(wake_guard), LV_STATE_PRESSED);'
+          then:
+            - lvgl.widget.hide: wake_guard
+
+lvgl:
+  on_idle:
+    - timeout: ${idle_dim_timeout}
+      then:
+        - light.turn_on:
+            id: display_backlight
+            brightness: ${idle_brightness}
+    - timeout: ${idle_off_timeout}
+      then:
+        - light.turn_off: display_backlight
+        - delay: 0.6s
+        - lvgl.pause:
+
+  top_layer:
+    widgets:
+      # Swallows the touch that wakes a dark screen, so it doesn't also press a tile
+      - obj:
+          id: wake_guard
+          hidden: true
+          align: CENTER
+          width: 240
+          height: 240
+          bg_opa: 0%
+          border_width: 0
+          on_release:
+            - lvgl.widget.hide: wake_guard
+
+touchscreen:
+  on_touch:
+    - if:
+        condition: lvgl.is_paused
+        then:
+          - lvgl.widget.show: wake_guard
+          - script.execute: wake_guard_expire
+    - script.execute: screen_wake
+
+binary_sensor:
+  - platform: gpio
+    id: boot_button
+    pin:
+      number: GPIO9
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+      ignore_strapping_warning: true
+    on_press:
+      - script.execute: screen_wake

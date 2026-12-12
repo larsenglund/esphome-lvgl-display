@@ -1,0 +1,105 @@
+---
+# Look of the round 240x240 displays: the Guition purple tiles, Kdam Thmor Pro and Material Design
+# icons, scaled for a 1.28" screen. Include together with include/color.yaml.
+# Defines its own fonts with the same ids as include/fonts.yaml, so don't include both.
+
+font:
+  # Clock and the tiles' percentage ("OFF" when the light is off)
+  - file: "gfonts://Kdam Thmor Pro"
+    id: kdam_26
+    size: 26
+    glyphs: "0123456789OFN:"
+    bpp: 8
+
+  # Tile labels, effect names from Home Assistant (mixed case, Swedish letters)
+  - file: "gfonts://Kdam Thmor Pro"
+    id: kdam_16
+    size: 16
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: "ÅÄÖåäö"
+    ignore_missing_glyphs: true
+    bpp: 8
+
+  # Popup titles
+  - file: "gfonts://Kdam Thmor Pro"
+    id: kdam_20
+    size: 20
+    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖ"
+    bpp: 8
+
+  - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/master/fonts/materialdesignicons-webfont.ttf"
+    id: material_icons_large
+    size: 38
+    glyphs:
+      - $mdi_spotlight_beam
+      - $mdi_led_strip_variant
+    bpp: 8
+
+  - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/master/fonts/materialdesignicons-webfont.ttf"
+    id: material_icons_medium
+    size: 24
+    glyphs:
+      - $mdi_close
+      - $mdi_controller
+    bpp: 8
+
+  - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/master/fonts/materialdesignicons-webfont.ttf"
+    id: material_icons_small
+    size: 18
+    glyphs:
+      - $mdi_wifi_off
+    bpp: 8
+
+image:
+  # The Guition background, scaled down
+  - file: radial_bg.png
+    id: page_background
+    resize: 240x240
+    type: RGB565
+
+  # Hue ring behind the light popup's colour knob, drawn by round/make_images.py
+  - file: round/hue_ring.png
+    id: round_hue_ring
+    type: RGB565
+
+lvgl:
+  default_font: kdam_16
+
+  theme:
+    slider:
+      bg_color: button_off_color
+      bg_opa: 100%
+      outline_width: 2
+      outline_color: button_on_color
+      radius: 18
+      pad_all: 0
+      indicator:
+        bg_color: button_on_color
+        pad_all: 0
+        radius: 0
+      knob:
+        bg_opa: 0
+        border_width: 0
+        pad_all: 0
+
+  style_definitions:
+    - id: momentary_button_style
+      bg_color: momentary_button_released_bg
+      bg_opa: 100%
+      outline_width: 2
+      outline_color: momentary_button_released_border
+      border_width: 0
+      shadow_width: 0
+      pad_all: 0
+
+    # Knob of the popup's colour sliders, as on the Guition light popup
+    - id: round_popup_slider_style
+      bg_opa: 100%
+      radius: 10
+      outline_width: 0
+      border_width: 0
+      pad_top: 0
+      pad_bottom: 0
+      # Side padding = knob radius, so the knob stays inside the track at both ends
+      pad_left: 14
+      pad_right: 14

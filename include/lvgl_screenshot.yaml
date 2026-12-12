@@ -1,0 +1,11 @@
+---
+# Serves what LVGL draws as a BMP image at http://<device>/screenshot, for displays that keep no
+# frame buffer in RAM (the round SPI displays). The Guition panels use include/screenshot.yaml.
+# LAN only, no login. Returns 503 while the screen is off (LVGL paused).
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [lvgl_screenshot]
+
+lvgl_screenshot:

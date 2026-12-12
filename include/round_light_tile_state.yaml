@@ -1,0 +1,45 @@
+---
+# Extra state for include/round_light_tile.yaml; include together with include/dimmer_light_state.yaml.
+# Also keeps the light's colour for its arc on the rim of the screen (id rim_${uid}); the tile shows
+# it while the light is on and the dark tile colour while it is off.
+# vars:
+#   uid: <same uid as the tile>
+#   entity_id: <Home Assistant light entity_id>
+globals:
+  - id: slider_${uid}_press_x
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: slider_${uid}_press_y
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: rim_${uid}_color
+    type: uint32_t
+    restore_value: no
+    initial_value: '0xFFFFFF'
+
+text_sensor:
+  # "(255, 137, 14)" while on; Home Assistant sends the state ("off", "unavailable") when the
+  # light has no rgb_color attribute
+  - platform: homeassistant
+    id: rim_${uid}_rgb
+    entity_id: ${entity_id}
+    attribute: rgb_color
+    internal: true
+    on_value:
+      - lambda: |-
+          int rgb[3];
+          int found = 0;
+          const char *p = x.c_str();
+          while (*p != '\0' && found < 3) {
+            if (*p >= '0' && *p <= '9') {
+              rgb[found++] = (int) strtol(p, const_cast<char **>(&p), 10);
+            } else {
+              p++;
+            }
+          }
+          if (found == 3)
+            id(rim_${uid}_color) = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+          const bool on = lv_slider_get_value(id(slider_${uid})) > 0;
+          lv_obj_set_style_arc_color(id(rim_${uid}), lv_color_hex(on ? id(rim_${uid}_color) : 0x33294D), LV_PART_MAIN);

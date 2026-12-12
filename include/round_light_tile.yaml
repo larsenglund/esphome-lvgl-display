@@ -1,0 +1,138 @@
+            # Tall dimmer tile for the round displays, the Guition slider tile turned upright:
+            # tap toggles, dragging up or down sets the brightness (sent on release),
+            # a long press with the finger held still opens the colour popup.
+            # Needs include/dimmer_light_state.yaml and include/round_light_tile_state.yaml with the
+            # same uid, and include/round_light_popup.yaml with uid ${popup}.
+            # vars:
+            #   uid: <unique identifier>
+            #   text: <label, upper case, \n for a second line>
+            #   icon: <$mdi_... glyph from material_icons_large>
+            #   entity_id: <Home Assistant light entity_id>
+            #   popup: <uid of the light's round_light_popup>
+            #   x: <horizontal offset from the screen centre>
+            id: slider_${uid}
+            align: CENTER
+            x: ${x}
+            y: 4
+            width: 84
+            height: 136
+            min_value: 0
+            max_value: 100
+            value: 0
+            on_short_click:
+              - if:
+                  condition:
+                    lambda: 'return !id(slider_${uid}_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: light.toggle
+                        data:
+                          entity_id: ${entity_id}
+            on_press:
+              - lambda: |-
+                  lv_point_t point;
+                  lv_indev_get_point(lv_indev_get_act(), &point);
+                  id(slider_${uid}_press_x) = point.x;
+                  id(slider_${uid}_press_y) = point.y;
+            on_long_press:
+              - if:
+                  condition:
+                    lambda: |-
+                      lv_point_t point;
+                      lv_indev_get_point(lv_indev_get_act(), &point);
+                      return abs(point.x - id(slider_${uid}_press_x)) < 10 &&
+                             abs(point.y - id(slider_${uid}_press_y)) < 10;
+                  then:
+                    - lambda: |-
+                        // Ignore the rest of this touch, so the release neither dims nor toggles
+                        lv_slider_set_value(id(slider_${uid}), id(slider_${uid}_prev_value), LV_ANIM_OFF);
+                        lv_event_send(id(slider_${uid}), lvgl::lv_update_event, nullptr);  // relabel
+                        id(slider_${uid}_touch_active) = false;
+                        id(slider_${uid}_dragged) = false;
+                        lv_indev_wait_release(lv_indev_get_act());
+                    - script.execute: popup_${popup}_open
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(slider_${uid}_dragged);'
+                  then:
+                    - if:
+                        condition:
+                          lambda: 'return lv_slider_get_value(id(slider_${uid})) == 0;'
+                        then:
+                          - homeassistant.action:
+                              action: light.turn_off
+                              data:
+                                entity_id: ${entity_id}
+                        else:
+                          - homeassistant.action:
+                              action: light.turn_on
+                              data:
+                                entity_id: ${entity_id}
+                                brightness_pct: !lambda 'return to_string(lv_slider_get_value(id(slider_${uid})));'
+            on_all_events:
+              then:
+                - lambda: |-
+                    const auto code = lv_event_get_code(event);
+                    if (code == LV_EVENT_PRESSED) {
+                      id(slider_${uid}_prev_value) = lv_slider_get_value(id(slider_${uid}));
+                      id(slider_${uid}_touch_active) = true;
+                      id(slider_${uid}_dragged) = false;
+                      return;
+                    }
+                    if (code == LV_EVENT_PRESSING && id(slider_${uid}_touch_active)) {
+                      // Count it as a drag once the finger has moved a few pixels
+                      lv_point_t point;
+                      lv_indev_get_point(lv_indev_get_act(), &point);
+                      if (abs(point.x - id(slider_${uid}_press_x)) > 6 || abs(point.y - id(slider_${uid}_press_y)) > 6)
+                        id(slider_${uid}_dragged) = true;
+                      return;
+                    }
+                    if (code == LV_EVENT_VALUE_CHANGED) {
+                      // A tap must not jump the level to where the finger landed
+                      const auto value = lv_slider_get_value(id(slider_${uid}));
+                      if (!id(slider_${uid}_dragged) && value != id(slider_${uid}_prev_value) &&
+                          (id(slider_${uid}_touch_active) || lv_obj_has_state(id(slider_${uid}), LV_STATE_PRESSED))) {
+                        lv_slider_set_value(id(slider_${uid}), id(slider_${uid}_prev_value), LV_ANIM_OFF);
+                        lv_event_send(id(slider_${uid}), lvgl::lv_update_event, nullptr);  // relabel
+                        return;
+                      }
+                      if (id(slider_${uid}_dragged))
+                        id(slider_${uid}_prev_value) = value;
+                      return;
+                    }
+                    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+                      id(slider_${uid}_touch_active) = false;
+                    }
+            on_value:
+              - lambda: |-
+                  const int value = (int) x;
+                  const auto text = value == 0 ? std::string("OFF") : to_string(value);
+                  lv_label_set_text(id(percent_${uid}), text.c_str());
+                  const auto color = value > 0 ? lv_color_hex(0xFFFFFF) : lv_color_hex(0x6750A4);
+                  lv_obj_set_style_text_color(id(percent_${uid}), color, LV_PART_MAIN);
+                  lv_obj_set_style_text_color(id(icon_${uid}), color, LV_PART_MAIN);
+                  lv_obj_set_style_arc_color(id(rim_${uid}), lv_color_hex(value > 0 ? id(rim_${uid}_color) : 0x33294D), LV_PART_MAIN);
+            widgets:
+              - label:
+                  id: icon_${uid}
+                  text: ${icon}
+                  text_color: 0x6750A4
+                  text_font: material_icons_large
+                  align: TOP_MID
+                  y: 4
+              - label:
+                  id: percent_${uid}
+                  text: "OFF"
+                  text_color: 0x6750A4
+                  text_font: kdam_26
+                  align: TOP_MID
+                  y: 42
+              - label:
+                  id: text_${uid}
+                  text: ${text}
+                  text_color: 0xFFFFFF
+                  text_font: kdam_16
+                  text_align: CENTER
+                  align: BOTTOM_MID
+                  y: -8

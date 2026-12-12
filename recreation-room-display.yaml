@@ -1,0 +1,232 @@
+# Recreation room ("gillestugan"): round 1.28" ESP32-2424S012 for the TV spotlights and the gaming RGB strip.
+# Two upright dimmer tiles in the Guition style: tap toggles, drag sets the brightness,
+# a long press opens a round colour popup (hue ring, colour temperature or effects).
+# The rim of the screen glows in each light's colour while it is on.
+substitutions:
+  device_name: recreation-room-display
+  friendly_name: "Recreation room display"
+  active_brightness: "80%"
+  idle_brightness: "25%"
+  idle_dim_timeout: "30s"
+  idle_off_timeout: "5min"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  area: Recreation room
+
+# Clock at the top, called every minute and when the time is synced
+script:
+  - id: time_update
+    then:
+      - lambda: |-
+          auto time = id(system_time).now();
+          if (time.is_valid())
+            lv_label_set_text_fmt(id(lbl_time), "%02d:%02d", time.hour, time.minute);
+
+packages:
+  network: !include include/network.yaml # WiFi, API and OTA configuration
+  hardware: !include include/esp32-2424s012.yaml # Hardware description file
+  color: !include include/color.yaml # Color definitions
+  theme: !include include/round_theme.yaml # Fonts, images and styles for the round screen
+  glyphs: !include include/mdi_glyph_substitutions.yaml # 1000s of glyphs
+  sensors: !include include/sensors_base.yaml # Some basic sensors
+  backlight: !include include/round_time_and_backlight.yaml # Time, dimming and wake on touch
+  screenshot: !include include/lvgl_screenshot.yaml # http://recreation-room-display.local/screenshot
+
+  tv_state: !include
+    file: include/dimmer_light_state.yaml
+    vars:
+      uid: tv
+      entity_id: "light.tv_spotlights"
+
+  tv_tile_state: !include
+    file: include/round_light_tile_state.yaml
+    vars:
+      uid: tv
+      entity_id: "light.tv_spotlights"
+
+  tv_popup: !include
+    file: include/round_light_popup.yaml
+    vars:
+      uid: tv
+      title: "TV SPOTAR"
+      entity_id: "light.tv_spotlights"
+
+  gaming_state: !include
+    file: include/dimmer_light_state.yaml
+    vars:
+      uid: gaming
+      entity_id: "light.eh_52_gaming_rgb_strip_rgb_strip"
+
+  gaming_tile_state: !include
+    file: include/round_light_tile_state.yaml
+    vars:
+      uid: gaming
+      entity_id: "light.eh_52_gaming_rgb_strip_rgb_strip"
+
+  gaming_popup: !include
+    file: include/round_light_popup.yaml
+    vars:
+      uid: gaming
+      title: "GAMING"
+      entity_id: "light.eh_52_gaming_rgb_strip_rgb_strip"
+
+logger:
+  level: DEBUG
+
+# Orange WiFi symbol while Home Assistant is not connected
+api:
+  actions:
+    # Same as tapping a tile (0 = TV spotlights, 1 = gaming strip), for testing from Home Assistant
+    - action: tap_tile
+      variables:
+        which: int
+      then:
+        - lambda: 'lv_event_send(which == 0 ? id(slider_tv) : id(slider_gaming), LV_EVENT_SHORT_CLICKED, nullptr);'
+  on_client_connected:
+    - lvgl.widget.hide: lbl_hastatus
+  on_client_disconnected:
+    - lvgl.widget.show: lbl_hastatus
+
+lvgl:
+  displays:
+    - tft_display
+  touchscreens:
+    - tft_touch
+  color_depth: 16
+  buffer_size: 25%
+
+  top_layer:
+    widgets:
+      - label:
+          id: lbl_hastatus
+          text: $mdi_wifi_off
+          text_font: material_icons_small
+          text_color: 0xff4800
+          align: TOP_MID
+          x: 50
+          y: 22
+
+  pages:
+    - id: main_page
+      bg_image_src: page_background
+      bg_color: 0x000000
+      pad_all: 0
+      scrollable: false
+      widgets:
+        # Rim arcs in the lights' colours: TV spotlights on the left, gaming strip on the right
+        - arc:
+            id: rim_tv
+            align: CENTER
+            width: 240
+            height: 240
+            pad_all: 2
+            start_angle: 105
+            end_angle: 255
+            value: 0
+            adjustable: false
+            clickable: false
+            arc_width: 4
+            arc_rounded: true
+            arc_color: 0x33294D
+            indicator:
+              arc_opa: 0%
+            knob:
+              bg_opa: 0%
+              pad_all: 0
+
+        - arc:
+            id: rim_gaming
+            align: CENTER
+            width: 240
+            height: 240
+            pad_all: 2
+            start_angle: 285
+            end_angle: 75
+            value: 0
+            adjustable: false
+            clickable: false
+            arc_width: 4
+            arc_rounded: true
+            arc_color: 0x33294D
+            indicator:
+              arc_opa: 0%
+            knob:
+              bg_opa: 0%
+              pad_all: 0
+
+        - label:
+            id: lbl_time
+            text: "00:00"
+            text_color: 0xFFFFFF
+            text_font: kdam_26
+            align: TOP_MID
+            y: 14
+
+        - slider: !include
+            file: include/round_light_tile.yaml
+            vars:
+              uid: tv
+              text: "TV\nSPOTAR"
+              icon: $mdi_spotlight_beam
+              entity_id: "light.tv_spotlights"
+              popup: tv
+              x: -47
+
+        - slider: !include
+            file: include/round_light_tile.yaml
+            vars:
+              uid: gaming
+              text: "GAMING\nRGB"
+              icon: $mdi_led_strip_variant
+              entity_id: "light.eh_52_gaming_rgb_strip_rgb_strip"
+              popup: gaming
+              x: 47
+
+        # The Gaming scene (both lights), a momentary button like the Guition scene buttons
+        - button:
+            id: mb_scene_gaming
+            align: BOTTOM_MID
+            y: -16
+            width: 104
+            height: 28
+            radius: 14
+            styles: momentary_button_style
+            on_press:
+              - lvgl.widget.update:
+                  id: mb_scene_gaming
+                  bg_color: momentary_button_pressed_bg
+                  outline_color: momentary_button_pressed_border
+              - homeassistant.action:
+                  action: scene.turn_on
+                  data:
+                    entity_id: scene.gaming
+            on_release:
+              - lvgl.widget.update:
+                  id: mb_scene_gaming
+                  bg_color: momentary_button_released_bg
+                  outline_color: momentary_button_released_border
+            widgets:
+              - obj:
+                  align: CENTER
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: 0%
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  layout:
+                    type: flex
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 6
+                  widgets:
+                    - label:
+                        text: $mdi_controller
+                        text_font: material_icons_medium
+                        text_color: 0xFFFFFF
+                    - label:
+                        text: "GAMING"
+                        text_font: kdam_16
+                        text_color: 0xFFFFFF
