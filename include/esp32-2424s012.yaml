@@ -11,6 +11,11 @@
 # WiFi only works close to an access point. Transmit power is capped at 11 dB because the board's
 # 3.3 V rail dips and resets the chip when the radio starts at full power.
 
+# Mounting: override in the device file. 180 puts the top of the UI towards the USB socket.
+substitutions:
+  display_rotation: "0"
+  touch_mirror: "false" # "true" with display_rotation 180: the panel rotates in hardware, the touch doesn't follow
+
 esphome:
   min_version: 2025.11.0
   platformio_options:
@@ -104,6 +109,9 @@ touchscreen:
   i2c_id: touchscreen_bus
   interrupt_pin: GPIO0
   reset_pin: GPIO1
+  transform:
+    mirror_x: ${touch_mirror}
+    mirror_y: ${touch_mirror}
 
 # -------------------------------------------
 # Display GC9A01A spi
@@ -123,5 +131,6 @@ display:
     data_rate: 80MHz
     invert_colors: true
     color_order: BGR
+    rotation: ${display_rotation}
     update_interval: never
     auto_clear_enabled: false

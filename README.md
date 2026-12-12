@@ -63,4 +63,6 @@ and `..._open_gaming_popup`, and `..._tap_tile` (which 0 = TV spotlights, 1 = st
 
 The ESP32-C3-MINI-1U module has no antenna of its own, only a u.FL socket; without an external 2.4 GHz antenna
 WiFi is weak. Transmit power is capped at 11 dB because the board resets when the radio starts at full power.
+It is mounted with the USB cable at the top (`display_rotation: "180"`, `touch_mirror: "true"`): the panel rotates in
+hardware, so the touch has to be mirrored separately.
 First flash over USB (`esphome run recreation-room-display.yaml --device COM<n>`), later over WiFi.

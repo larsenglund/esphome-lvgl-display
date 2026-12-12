@@ -9,6 +9,9 @@ substitutions:
   idle_brightness: "25%"
   idle_dim_timeout: "30s"
   idle_off_timeout: "5min"
+  # Mounted with the USB cable at the top
+  display_rotation: "180"
+  touch_mirror: "true"
 
 esphome:
   name: ${device_name}
