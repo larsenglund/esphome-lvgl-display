@@ -52,6 +52,8 @@ Files: `include/esp32-2424s012.yaml` (hardware), `include/round_theme.yaml` (fon
 `include/round_time_and_backlight.yaml`. `round/make_images.py` draws the popup's hue ring
 (`uv run --with pillow --with numpy round/make_images.py`).
 
+![Main screen, TV popup and gaming popup](round/screenshots.png)
+
 Screenshots: `http://recreation-room-display.local/screenshot` (component `components/lvgl_screenshot`). The panel
 keeps no frame buffer in RAM, so the component has LVGL redraw the screen 24 rows at a time and copies the rows
 on their way to the display. It shows what LVGL draws, not the glass, so it can't show colour-order or mirroring
